@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+
+  <meta charset="utf-8">
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+
+  <meta name="referrer"
+        content="no-referrer">
+
+  <title>สแกนบาร์โค้ดต่อเนื่อง</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <style>
+
+    * {
+
+      box-sizing: border-box;
+
+    }
+
+    body {
+
+      margin: 0;
+
+      padding: 16px;
+
+      background: #fffceb;
+
+      color: #333333;
+
+      font: 16px/1.5 system-ui, sans-serif;
+
+    }
+
+    main {
+
+      max-width: 520px;
+
+      margin: auto;
+
+    }
+
+    h1 {
+
+      font-size: 22px;
+
+      margin: 0 0 10px;
+
+      text-align: center;
+
+    }
+
+    .card {
+
+      background: #ffffff;
+
+      border: 2px solid #333333;
+
+      border-radius: 16px;
+
+      padding: 14px;
+
+      margin-bottom: 12px;
+
+    }
+
+    #reader {
+
+      width: 100%;
+
+      min-height: 80px;
+
+      overflow: hidden;
+
+      border-radius: 10px;
+
+      background: #172027;
+
+    }
+
+    #reader video {
+
+      display: block;
+
+      max-width: 100%;
+
+    }
+
+    #status {
+
+      padding: 12px;
+
+      border-radius: 10px;
+
+      background: #eef7fb;
+
+      margin: 10px 0;
+
+      font-weight: 600;
+
+      overflow-wrap: anywhere;
+
+    }
+
+    #status.success {
+
+      background: #e8f5e9;
+
+      color: #1b5e20;
+
+    }
+
+    #status.error {
+
+      background: #ffebee;
+
+      color: #b71c1c;
+
+    }
+
+    .stats {
+
+      display: flex;
+
+      justify-content: space-between;
+
+      gap: 12px;
+
+    }
+
+    #count {
+
+      font-size: 28px;
+
+      font-weight: 700;
+
+      color: #1b5e20;
+
+    }
+
+    #last {
+
+      font-size: 20px;
+
+      font-weight: 700;
+
+      overflow-wrap: anywhere;
+
+      text-align: right;
+
+    }
+
+    button {
+
+      width: 100%;
+
+      border: 2px solid #333333;
+
+      border-radius: 12px;
+
+      background: #70d6ff;
+
+      color: #222222;
+
+      padding: 12px;
+
+      font: 600 16px system-ui, sans-serif;
+
+      margin-top: 10px;
+
+      cursor: pointer;
+
+    }
+
+    button:disabled {
+
+      opacity: 0.5;
+
+      cursor: wait;
+
+    }
+
+    #done {
+
+      background: #ffd670;
+
+    }
+
+    #retry {
+
+      background: #ffffff;
+
+    }
+
+    small {
+
+      color: #555555;
+
+    }
+
+    [hidden] {
+
+      display: none !important;
+
+    }
+
+  </style>
+
+</head>
+
+<body>
+
+  <main>
+
+    <h1>📷 สแกนบาร์โค้ดต่อเนื่อง</h1>
+
+    <div class="card">
+
+      <div id="settings">
+
+        กำลังเชื่อมต่อระบบครู...
+
+      </div>
+
+      <hr>
+
+      <div class="stats">
+
+        <div>
+
+          <small>บันทึกสำเร็จ</small>
+
+          <div id="count">0</div>
+
+        </div>
+
+        <div>
+
+          <small>รหัสล่าสุด</small>
+
+          <div id="last">—</div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    <div class="card">
+
+      <div id="reader"></div>
+
+      <div id="status"
+           role="status"
+           aria-live="polite">
+
+        รอการเชื่อมต่อ...
+
+      </div>
+
+      <button
+        id="start"
+        type="button"
+        disabled>
+
+        เปิดกล้องหลัง
+
+      </button>
+
+      <button
+        id="retry"
+        type="button"
+        hidden>
+
+        ลองสแกนรหัสเดิมอีกครั้ง
+
+      </button>
+
+      <button
+        id="done"
+        type="button">
+
+        เสร็จสิ้น / กลับหน้าครู
+
+      </button>
+
+      <p>
+
+        <small>
+
+          ส่องบาร์โค้ดทีละรหัส
+
+          ไม่ต้องกดถ่ายภาพ
+
+          รอผลบันทึกก่อนสแกนคนถัดไป
+
+        </small>
+
+      </p>
+
+    </div>
+
+  </main>
+
+  <script>
+
+    // ==================================================
+    // การเชื่อมต่อกับหน้าครู
+    // ==================================================
+
+    const params =
+      new URLSearchParams(location.search);
+
+    const session =
+      params.get("session") || "";
+
+    const statusEl =
+      document.getElementById("status");
+
+    const startBtn =
+      document.getElementById("start");
+
+    const retryBtn =
+      document.getElementById("retry");
+
+    const doneBtn =
+      document.getElementById("done");
+
+    let parentOrigin = "";
+
+    let openerWindow = window.opener;
+
+    let connected = false;
+
+    let scanner = null;
+
+    let cameraRunning = false;
+
+    let starting = false;
+
+    let closing = false;
+
+    let pending = null;
+
+    let pendingTimer = null;
+
+    let sequence = 0;
+
+    let blockedId = "";
+
+    let heartbeat = null;
+
+    const seen = new Set();
+
+    // ==================================================
+    // แสดงสถานะ
+    // ==================================================
+
+    function showStatus(message, kind) {
+
+      statusEl.className = kind || "";
+
+      statusEl.textContent = message;
+
+    }
+
+    function send(payload) {
+
+      if (
+
+        !openerWindow ||
+
+        openerWindow.closed ||
+
+        !parentOrigin
+
+      ) return false;
+
+      openerWindow.postMessage(
+
+        Object.assign({
+
+          channel: "science-barcode",
+
+          session: session
+
+        }, payload),
+
+        parentOrigin
+
+      );
+
+      return true;
+
+    }
+
+    // ==================================================
+    // ตรวจสอบผู้เปิดหน้ากล้อง
+    // ==================================================
+
+    function validateParent() {
+
+      try {
+
+        const origin =
+          new URL(
+            params.get("parentOrigin") || ""
+          );
+
+        const host =
+          origin.hostname;
+
+        const appsScriptHost =
+
+          host === "script.google.com" ||
+
+          host === "script.googleusercontent.com" ||
+
+          host.endsWith(
+            "-script.googleusercontent.com"
+          );
+
+        if (
+
+          origin.protocol !== "https:" ||
+
+          !appsScriptHost ||
+
+          !/^[a-f0-9]{32}$/.test(session) ||
+
+          !openerWindow ||
+
+          openerWindow.closed
+
+        ) return false;
+
+        parentOrigin = origin.origin;
+
+        return true;
+
+      } catch (_) {
+
+        return false;
+
+      }
+
+    }
+
+    // ==================================================
+    // ตรวจสอบรหัสบาร์โค้ด
+    // ==================================================
+
+    function normalizeId(text) {
+
+      const id = String(text)
+
+        .trim()
+
+        .replace(/^\*|\*$/g, "");
+
+      return /^\d{1,15}$/.test(id)
+
+        ? id
+
+        : "";
+
+    }
+
+    // ==================================================
+    // เมื่อสแกนบาร์โค้ดสำเร็จ
+    // ==================================================
+
+    function handleScan(decodedText) {
+
+      if (
+
+        !connected ||
+
+        closing ||
+
+        pending
+
+      ) return;
+
+      const id =
+        normalizeId(decodedText);
+
+      // ไม่บันทึกรหัสซ้ำ
+
+      if (
+
+        !id ||
+
+        seen.has(id) ||
+
+        id === blockedId
+
+      ) return;
+
+      blockedId = "";
+
+      retryBtn.hidden = true;
+
+      pending = {
+
+        id: id,
+
+        request: String(++sequence)
+
+      };
+
+      document.getElementById("last")
+        .textContent = id;
+
+      showStatus(
+
+        "กำลังบันทึก รหัส " + id + "..."
+
+      );
+
+      const sent = send({
+
+        type: "SCAN",
+
+        id: id,
+
+        request: pending.request
+
+      });
+
+      if (!sent) {
+
+        pending = null;
+
+        blockedId = id;
+
+        retryBtn.hidden = false;
+
+        showStatus(
+
+          "ขาดการเชื่อมต่อ กรุณากลับหน้าครู",
+
+          "error"
+
+        );
+
+        return;
+
+      }
+
+      pendingTimer = setTimeout(
+
+        function() {
+
+          if (pending) {
+
+            showStatus(
+
+              "ยังไม่ได้รับผลการบันทึก กรุณาตรวจสอบหน้าครูก่อนสแกนซ้ำ",
+
+              "error"
+
+            );
+
+          }
+
+        },
+
+        25000
+
+      );
+
+    }
+
+    // ==================================================
+    // รับผลการบันทึกจาก Google Apps Script
+    // ==================================================
+
+    window.addEventListener(
+
+      "message",
+
+      function(event) {
+
+        const m = event.data;
+
+        if (
+
+          event.origin !== parentOrigin ||
+
+          event.source !== openerWindow ||
+
+          !m ||
+
+          m.channel !== "science-barcode" ||
+
+          m.session !== session
+
+        ) return;
+
+        if (m.type === "READY") {
+
+          if (connected) return;
+
+          connected = true;
+
+          clearInterval(heartbeat);
+
+          const settings =
+            m.settings || {};
+
+          document.getElementById("settings")
+            .textContent =
+
+              (settings.assignmentName || "ชิ้นงาน") +
+
+              " | คะแนน " +
+
+              settings.score +
+
+              " | " +
+
+              settings.date;
+
+          startBtn.disabled = false;
+
+          showStatus(
+
+            "เชื่อมต่อสำเร็จ กำลังเปิดกล้อง..."
+
+          );
+
+          startCamera();
+
+          return;
+
+        }
+
+        if (
+
+          m.type !== "RESULT" ||
+
+          !pending ||
+
+          m.id !== pending.id ||
+
+          m.request !== pending.request
+
+        ) return;
+
+        clearTimeout(pendingTimer);
+
+        const id = pending.id;
+
+        pending = null;
+
+        if (
+
+          m.outcome === "success" ||
+
+          m.outcome === "duplicate"
+
+        ) {
+
+          seen.add(id);
+
+          document.getElementById("count")
+            .textContent = seen.size;
+
+          showStatus(
+
+            "✅ รหัส " + id + " — " +
+
+            (m.message || "บันทึกสำเร็จ") +
+
+            " สแกนคนถัดไปได้",
+
+            "success"
+
+          );
+
+        } else {
+
+          blockedId = id;
+
+          retryBtn.hidden = false;
+
+          showStatus(
+
+            "รหัส " + id + " — " +
+
+            (m.message || "บันทึกไม่สำเร็จ"),
+
+            "error"
+
+          );
+
+        }
+
+      }
+
+    );
+
+    // ==================================================
+    // เปิดกล้องหลังมือถือ
+    // ==================================================
+
+    async function startCamera() {
+
+      if (
+
+        !connected ||
+
+        cameraRunning ||
+
+        starting ||
+
+        closing
+
+      ) return;
+
+      if (typeof Html5Qrcode === "undefined") {
+
+        showStatus(
+
+          "โหลดตัวอ่านบาร์โค้ดไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต",
+
+          "error"
+
+        );
+
+        return;
+
+      }
+
+      starting = true;
+
+      startBtn.disabled = true;
+
+      try {
+
+        scanner = new Html5Qrcode(
+
+          "reader",
+
+          {
+
+            formatsToSupport: [
+
+              Html5QrcodeSupportedFormats.CODE_39,
+
+              Html5QrcodeSupportedFormats.CODE_128,
+
+              Html5QrcodeSupportedFormats.QR_CODE
+
+            ],
+
+            verbose: false
+
+          }
+
+        );
+
+        await scanner.start(
+
+          {
+
+            facingMode: "environment"
+
+          },
+
+          {
+
+            fps: 10
+
+          },
+
+          handleScan,
+
+          function() {}
+
+        );
+
+        cameraRunning = true;
+
+        if (closing) {
+
+          await stopCamera();
+
+          return;
+
+        }
+
+        startBtn.hidden = true;
+
+        if (!pending) {
+
+          showStatus(
+
+            "พร้อมสแกนบาร์โค้ด"
+
+          );
+
+        }
+
+      } catch (error) {
+
+        showStatus(
+
+          "เปิดกล้องไม่สำเร็จ กรุณาอนุญาตกล้องแล้วลองใหม่",
+
+          "error"
+
+        );
+
+        startBtn.hidden = false;
+
+        startBtn.disabled = false;
+
+        try {
+
+          if (scanner) scanner.clear();
+
+        } catch (_) {}
+
+        scanner = null;
+
+      } finally {
+
+        starting = false;
+
+      }
+
+    }
+
+    // ==================================================
+    // ปิดกล้อง
+    // ==================================================
+
+    async function stopCamera() {
+
+      if (scanner && cameraRunning) {
+
+        try {
+
+          await scanner.stop();
+
+          scanner.clear();
+
+        } catch (_) {}
+
+        cameraRunning = false;
+
+      }
+
+    }
+
+    startBtn.addEventListener(
+
+      "click",
+
+      startCamera
+
+    );
+
+    // ==================================================
+    // สแกนใหม่หากบันทึกไม่สำเร็จ
+    // ==================================================
+
+    retryBtn.addEventListener(
+
+      "click",
+
+      function() {
+
+        if (!pending) {
+
+          blockedId = "";
+
+          retryBtn.hidden = true;
+
+          showStatus(
+
+            "พร้อมลองสแกนอีกครั้ง"
+
+          );
+
+        }
+
+      }
+
+    );
+
+    // ==================================================
+    // จบการสแกน
+    // ==================================================
+
+    doneBtn.addEventListener(
+
+      "click",
+
+      async function() {
+
+        if (pending) {
+
+          showStatus(
+
+            "ยังมีรายการกำลังบันทึก กรุณารอผลก่อนปิดกล้อง",
+
+            "error"
+
+          );
+
+          return;
+
+        }
+
+        closing = true;
+
+        clearInterval(heartbeat);
+
+        await stopCamera();
+
+        showStatus(
+
+          "จบการสแกน บันทึกสำเร็จทั้งหมด " +
+
+          seen.size +
+
+          " คน",
+
+          "success"
+
+        );
+
+        try {
+
+          if (
+            openerWindow &&
+            !openerWindow.closed
+          ) {
+
+            openerWindow.focus();
+
+          }
+
+        } catch (_) {}
+
+        window.close();
+
+        doneBtn.textContent =
+
+          "ปิดแท็บนี้เพื่อกลับหน้าครู";
+
+      }
+
+    );
+
+    // ==================================================
+    // เริ่มเชื่อมต่อหน้าครู
+    // ==================================================
+
+    if (validateParent()) {
+
+      send({
+
+        type: "HELLO"
+
+      });
+
+      heartbeat = setInterval(
+
+        function() {
+
+          if (!connected) {
+
+            const sent = send({
+
+              type: "HELLO"
+
+            });
+
+            if (!sent) {
+
+              clearInterval(heartbeat);
+
+              showStatus(
+
+                "ไม่พบหน้าครู กรุณาเปิดกล้องใหม่",
+
+                "error"
+
+              );
+
+            }
+
+          }
+
+        },
+
+        1500
+
+      );
+
+      setTimeout(
+
+        function() {
+
+          if (!connected) {
+
+            showStatus(
+
+              "ระบบครูยังไม่ตอบกลับ กรุณาเปิดหน้าครูไว้หรือลองใช้เบราว์เซอร์อื่น",
+
+              "error"
+
+            );
+
+          }
+
+        },
+
+        10000
+
+      );
+
+    } else {
+
+      showStatus(
+
+        "กรุณาเปิดหน้านี้จากปุ่มเปิดกล้องในระบบครู",
+
+        "error"
+
+      );
+
+    }
+
+  </script>
+
+</body>
+
+</html>
